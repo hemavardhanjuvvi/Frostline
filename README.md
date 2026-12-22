@@ -2,21 +2,27 @@
 
 [![Tests](https://github.com/hemu171/Himank/actions/workflows/test.yml/badge.svg)](https://github.com/hemu171/Himank/actions/workflows/test.yml) ![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-blue)
 
-**What the journey does to a vial of vaccine: the heat, the ice, the indicator on the label.**
+**A vaccine carrier on a hot day: heat, melting ice, and vials that can freeze next to it.**
 
-A vaccine carrier is a box, some frozen water and a day on a motorcycle. Two things can ruin what is inside: too much heat, which the little indicator on each vial is designed to catch, and freezing, which it is not. Freezing is the one that gets missed. A liquid vaccine with an aluminium adjuvant is destroyed the first time it goes below zero, the vial looks completely normal afterwards, and surveys keep finding that a large share of vials have been frozen somewhere in the chain — most often by the ice packs meant to protect them.
+> **This is a research model, not guidance.** For real vaccine, follow your programme's procedure and WHO's. Version 0.1 of this README gave conditioning times of 3 to 8 minutes. They came from a warming rate I had assumed, they were far too short, and they are withdrawn.
 
-Himank puts both on the same timeline: a heat-flow model of the box, Arrhenius kinetics for the indicator and for the vaccine, and a record of every minute the vial spent below freezing.
+Carriers are kept cold with frozen water packs. Many vaccines are ruined by freezing, and a pack straight from the freezer is at about −20 °C. So packs are first *conditioned*: left out until the ice inside is at 0 °C and moves when the pack is shaken.
 
-![A day's outreach session, and how long ice packs must be conditioned](docs/last_mile.png)
+How long does that take, and what happens if it is cut short? The answer depends on heat-transfer coefficients that nobody knows for a given box. Himank does not pick values for them. It tries every plausible combination and reports what survives.
 
-## What it says about a day in the field
+![Left: vials against frozen packs fall below the limit within minutes. Right: share of carriers at risk against conditioning time](docs/last_mile.png)
 
-An 8-litre carrier, a session where the lid opens every ten minutes, 07:00 to 17:00, on a day that reaches 40 °C:
+## What survives
 
-- **Ice straight from the freezer takes the vials to −2 °C within two hours.** Hepatitis B and DTP are finished, and nothing about the vial would tell you. The indicator reads almost unused, because it only measures heat.
-- **Leaving the packs out until they begin to sweat fixes it, and the time needed scales with how much ice you are carrying:** about 3 minutes for 1.8 kg, 8 minutes for 3.6 kg. Under 1.2 kg the box never gets cold enough to freeze anything. That is a number a supervisor can act on.
-- **Going without ice is not the safe alternative.** The vials track the day and reach 37 °C, and reconstituted measles loses 9 % of its potency and 9 % of its indicator in a single session.
+300 carriers, with nine unknowns drawn from wide ranges, on a ten-hour day that reaches 40 °C:
+
+- **No number of minutes is right.** The packs reach 0 °C after anything from 10 to 64 minutes, depending on the room, the freezer and how the packs are laid out. PATH found the same kind of spread by experiment: [up to 39 minutes](https://www.path.org/our-impact/resources/study-separation-distance-during-ice-pack-conditioning/) from arrangement alone.
+- **Packs straight from the freezer are a danger in most boxes.** Vials fall below −0.5 °C in 87 % of them.
+- **The shake test works, and does not depend on any of the unknowns.** A pack holding both ice and water is at 0 °C. On a warm day nothing in the box can get colder than its coldest part. The risk was zero in all 300.
+- **The vials against the ice freeze while those in the middle do not.** In the example on the left they differ by 6 °C. A thermometer in the middle of the box would miss it.
+- **The vial monitor does not show it.** It is a heat indicator, and on the day the vials froze it used up 0.01 % of its life.
+
+Do not read a safe time off the right-hand plot. Its shape depends on ranges I chose by judgement. The two endpoints do not: ice below 0 °C is a hazard, and ice at 0 °C is not.
 
 ## Use it
 
@@ -25,54 +31,45 @@ pip install git+https://github.com/hemu171/Himank
 ```
 
 ```python
-from himank import ColdBox, HEPATITIS_B, carry, condition_packs, indian_day
+from himank import ColdBox, IcePacks, Vaccine, carry, indian_day
 
-box = ColdBox(litres=8, wall_watts_per_kelvin=0.35, pack_kg=2.4, pack_start=-20,
-              vial_kg=0.6, opened=tuple((2 + k / 6, 45) for k in range(36)))
-trip = carry(box, HEPATITIS_B, hours=10, ambient=indian_day(mean=32, swing=8))
-print(trip.summary())
-# Hepatitis B: discard: frozen. Peak vial 5.7 degC, minimum -1.8 degC, monitor 0 % used...
+packs = IcePacks.frozen(-20, count=4, kg=0.4)
+print(packs.minutes_to(melted=0.05, room=25, film=9, exposed=0.7))   # minutes until the ice is loose
 
-print(carry(condition_packs(box, 25), HEPATITIS_B, 10, ambient=indian_day()).verdict)   # use
+vaccine = Vaccine("mine", monitor="VVM30", freeze_sensitive=True)
+trip = carry(ColdBox(packs=packs), vaccine, hours=10, ambient=indian_day(mean=32, swing=8))
+print(trip.coldest, trip.froze_at, trip.concerns)
 ```
 
-`trip` carries the whole history: `hours`, `vial`, `air`, `pack`, `ice_fraction`, `monitor`, `potency_lost`, plus `froze`, `ice_ran_out` and `verdict`. Ambient is any function of hours, so you can feed it a logger's readings.
+`trip` holds the full history: `hours`, `air`, `middle`, `edge`, `ice`, `monitor`. The outside temperature is any function of hours, so a logger's readings will do.
 
-The indicator on its own:
+To replace my ranges with your box, log its warm-up once and fit `wall`, `pack_air`, `vial_air` and `contact`. `himank.draw` and `himank.coldest_vials` run the survey above.
 
-```python
-from himank import vvm
-m = vvm("VVM30")
-print(m.days_to_complete(37), m.days_to_complete(25), m.q10)   # 30.0, 193.0, 4.8
-```
+## How it works
 
-## Where the numbers come from
-
-- **The vial monitors** are fitted to the WHO PQS performance specification E006/IN05.4, table 1a, which gives the days each type may take to reach its end point at two temperatures. The fit uses both, and the fitted rate is then checked against the third figure in the table — the life at +5 °C — which it was not given.
-- **That check passes, and it says something.** VVM30, VVM14 and VVM7 all come out at 119 kJ/mol, within 0.1 % of each other, so WHO's four categories are one chemistry run at four speeds. The fitted rates clear the +5 °C lives the table requires, with years to spare. VVM2 sits apart at 106 kJ/mol, as a different formulation should.
-- **Potency kinetics are illustrative.** The vaccines here carry plausible Arrhenius constants, not values from a manufacturer's stability file. Put your own in; the structure is the point.
-- **Ice** uses the real latent heat and specific heats of water. The box is a heat leak, an ice node with a phase change, and the vials; the air is treated as massless, which it nearly is at 24 J/K against 5000 for the vials.
+- **Packs on a table** warm by convection and radiation, then melt at 0 °C. Each pack has one temperature. Its Biot number is below 0.1, so that is a fair approximation.
+- **The box** is a network: outside air, inside air, ice, vials in the middle, and vials against the ice. The inside air weighs a few grams and is taken to be in balance at every moment. Lid openings start and end exactly on time.
+- **The vial monitor** follows Arrhenius kinetics fitted to the slowest reaction that WHO allows for each type ([PQS E006/IN05.4](https://extranet.who.int/prequal/sites/default/files/document_files/WHO_PQS_E006_IN05.4.pdf), table 1a). VVM30, VVM14 and VVM7 all give 119 kJ/mol, because the table keeps the same ratio between 25 and 37 °C for all three.
+- **Potency loss** is calculated only if you supply the vaccine's own stability data. The package contains none.
 
 ## What the tests check
 
 | Check | Agreement |
 |---|---|
-| Monitor rates against the WHO table, both fitted points, all four types | exact |
-| Fitted rates against the +5 °C lives in the table, which are not fitted | all clear, 119 kJ/mol across three types |
-| An ice-free box against the exact exponential relaxation | 0.05 °C |
-| Ice melting time against the leak through wall and pack coupling in series | 2 % |
-| Heat in through the walls against heat into the ice and the vials | 0.2 % |
-| Indicator advance over a flat hold against its rated rate, at 10, 30 and 37 °C | 0.1 % |
-| A trip split in two against the same trip in one go | 10⁻⁶ |
-| The result against halving the time step | 0.02 °C |
+| Conditioning against a brute-force integration, frozen through melting | 0.02 % of the latent heat |
+| Warming without ice against the exact exponential | 0.001 °C |
+| Ice life against the heat leak through the wall and pack resistances | 1 % |
+| Energy balance in random boxes with the lid opening and closing | 0.2 % |
+| Monitor against both fitted points of the WHO table, all four types | exact |
+| Monitor against the table's minimum life at +5 °C, not fitted | clears the minimum |
+| Ice at 0 °C never freezes a vial, in random boxes | holds |
 
 ## Limits
 
-- **One box, one temperature.** The vials are a single lump, so this cannot tell you that the vial against the ice pack froze while the one in the middle did not — which is how it usually happens in the field. For that you need a spatial model, and the freezing numbers here are the average vial, not the worst.
-- The wall conductance, pack coupling and the rule that conditioning gains about 1 K per minute are reasonable figures, not measurements of any particular carrier. Measure yours: run the box with a logger and fit `wall_watts_per_kelvin` to the warm-up.
-- Freezing is treated as a threshold crossing. Real damage depends on how far below zero, for how long, and on supercooling, which can delay freezing well past 0 °C.
-- Potency loss is one first-order reaction. Real vaccines lose potency by several routes at once, and lyophilised ones behave differently from liquid.
-- Nothing here is a substitute for a validated temperature monitor on a real shipment.
+- The ranges in `himank/survey.py` are engineering judgement. A percentage such as 87 % describes those ranges, not the carriers in use.
+- Passing −0.5 °C means a vial is *at risk*. Vaccine can supercool and stay liquid below that. The limit is the one WHO applies when testing refrigerators.
+- There are two groups of vials. A real box has a full temperature field, and cartons, foam pads and dead air that change the contact with the ice.
+- The day is warm throughout. In a cold climate the surroundings can freeze vaccine without any ice.
 
 ## Licence
 

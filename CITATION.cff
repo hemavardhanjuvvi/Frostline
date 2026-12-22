@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use Himank in research or teaching, please cite it as below."
 title: "Himank"
-abstract: "Simulates a vaccine cold box on a journey: heat leak, ice packs melting, lid openings, and the Arrhenius kinetics of the WHO vaccine vial monitor and of potency loss, including freezing damage from unconditioned ice packs."
+abstract: "Simulates a vaccine carrier on a hot day: ice-pack conditioning, melting, lid openings, vials against the ice and away from it, and WHO vaccine vial monitor kinetics, with unknown heat-transfer coefficients carried as ranges."
 type: software
 authors:
   - family-names: "Juvvi"
@@ -11,7 +11,7 @@ authors:
 repository-code: "https://github.com/hemu171/Himank"
 license: PolyForm-Noncommercial-1.0.0
 date-released: "2026-12-22"
-version: "0.1.0"
+version: "0.2.0"
 keywords:
   - "vaccine cold chain"
   - "vaccine vial monitor"

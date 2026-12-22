@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "himank-sim"
-version = "0.1.0"
-description = "Heat, ice and vial monitors on one timeline: what a journey does to a vaccine."
+version = "0.2.0"
+description = "Heat, ice and vial monitors in a vaccine carrier, over every plausible set of heat-transfer coefficients."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "LicenseRef-PolyForm-Noncommercial-1.0.0"

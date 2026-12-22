@@ -64,18 +64,20 @@ def vvm(kind: str = "VVM30") -> Arrhenius:
 
 @dataclass(frozen=True)
 class Vaccine:
-    """A vaccine's own heat and cold sensitivity.
+    """What matters about a vaccine on a journey.
 
     Args:
       name: what it is.
-      potency: loss of potency with heat. Completion means the dose is spent.
-      monitor: which vial monitor the manufacturer puts on it.
-      freezing_point: degC; aluminium-adjuvanted vaccines are ruined below it.
-      freeze_sensitive: whether freezing destroys the dose outright.
+      monitor: the vial monitor type printed on its label.
+      freeze_sensitive: whether freezing ruins it.
+      freezing_limit: degC. WHO equipment tests allow no excursion below -0.5 degC
+        (PQS E003/TS01-VP.1), and that is the limit used here.
+      potency: heat kinetics of the vaccine itself, if you have stability data for it. None by
+        default: this package ships no invented potency constants.
     """
 
     name: str
-    potency: Arrhenius
-    monitor: str
-    freezing_point: float = -0.5
+    monitor: str = "VVM30"
     freeze_sensitive: bool = True
+    freezing_limit: float = -0.5
+    potency: Arrhenius | None = None

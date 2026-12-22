@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""A cold box on a journey: ice melting inside, sun outside, a vial in the middle."""
+"""A cold box on a journey: ice inside, sun outside, and vials in two places."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field
 
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from .kinetics import Arrhenius, Vaccine, vvm
-
-ICE_LATENT = 333_550.0  # J/kg
-ICE_CP, WATER_CP, AIR_CP = 2050.0, 4186.0, 1005.0
+from .kinetics import Vaccine, vvm
+from .packs import LATENT, WATER_CP, IcePacks
 
 
 @dataclass(frozen=True)
@@ -19,165 +17,139 @@ class ColdBox:
     """A passive container.
 
     Args:
-      litres: internal volume.
-      wall_watts_per_kelvin: heat that leaks in per kelvin of difference. A WHO-qualified
-        long-range carrier is about 0.2 W/K; a cheap picnic box about 1.5 W/K.
-      pack_kg: mass of water in the ice packs.
-      pack_start: their temperature when the lid closes. Straight from a freezer this is
-        about -20 degC; "conditioned" packs have been left out until they start to sweat, at 0.
-      vial_kg: mass of vaccine in the box.
-      pack_coupling, vial_coupling: W/K between the air and the packs, and the air and the vials.
-      opened: (hour, seconds) pairs. Each opening swaps the air for ambient air.
+      packs: the ice, or None.
+      wall: heat that leaks in per kelvin of difference, W/K.
+      vial_kg: mass of vaccine and glass, counted as water.
+      pack_air, vial_air: W/K between the air inside and all the packs, and all the vials.
+      touching: share of the vials that stand against an ice pack.
+      contact: extra W/K between those vials and the packs, through the wall of the vial or carton.
+      openings: (hour, seconds) pairs when the lid is open.
+      open_lid: W/K added to the wall while it is.
     """
 
-    litres: float = 20.0
-    wall_watts_per_kelvin: float = 0.22
-    pack_kg: float = 4.0
-    pack_start: float = -20.0
-    vial_kg: float = 1.2
-    pack_coupling: float = 3.0
-    vial_coupling: float = 0.6
-    opened: tuple[tuple[float, float], ...] = ()
+    packs: IcePacks | None = field(default_factory=IcePacks.frozen)
+    wall: float = 0.35
+    vial_kg: float = 0.6
+    pack_air: float = 2.0
+    vial_air: float = 0.6
+    touching: float = 0.3
+    contact: float = 0.3
+    openings: tuple[tuple[float, float], ...] = ()
+    open_lid: float = 5.0
 
     def __post_init__(self):
-        if self.vial_kg <= 0:
-            raise ValueError("a box with no vaccine in it has nothing to simulate")
-        if self.pack_kg < 0 or self.wall_watts_per_kelvin <= 0 or self.vial_coupling <= 0:
-            raise ValueError("mass must be non-negative and conductances positive")
-        if self.pack_kg and self.pack_coupling <= 0:
-            raise ValueError("ice packs need a positive coupling to the air")
-
-    @property
-    def pack_conductance(self) -> float:
-        """W/K from the outside air to melting ice: the wall and the pack coupling in series."""
-        return 1 / (1 / self.wall_watts_per_kelvin + 1 / self.pack_coupling)
-
-    @property
-    def effective_conductance(self) -> float:
-        """W/K from the outside air to the vials when there is no ice: two resistances in series."""
-        return 1 / (1 / self.wall_watts_per_kelvin + 1 / self.vial_coupling)
-
-    @property
-    def air_capacity(self) -> float:
-        """J/K. Small enough that the model treats the air as massless; kept for reference."""
-        return 1.2 * self.litres * 1e-3 * AIR_CP
-
-    def energy_to_thaw(self) -> float:
-        """Heat the packs can absorb before they are warm water at 0 degC, J."""
-        return self.pack_kg * (ICE_LATENT + ICE_CP * max(-self.pack_start, 0))
+        if min(self.wall, self.vial_kg, self.pack_air, self.vial_air) <= 0:
+            raise ValueError("wall, vial_kg, pack_air and vial_air must be positive")
+        if not 0 < self.touching < 1 or self.contact < 0 or self.open_lid < 0:
+            raise ValueError("need 0 < touching < 1 and non-negative contact and open_lid")
 
 
-def indian_day(mean: float = 32.0, swing: float = 8.0, peak_hour: float = 15.0):
-    """Ambient temperature on a hot plains day: a sine with its peak in mid-afternoon."""
-    return lambda h: mean + swing * np.sin(2 * np.pi * (np.asarray(h) - peak_hour + 6) / 24)
+def indian_day(mean: float = 32.0, swing: float = 8.0, peak_hour: float = 15.0, start: float = 7.0):
+    """Outside temperature against hours since ``start`` o'clock: a sine that peaks mid-afternoon."""
+    return lambda h: mean + swing * np.sin(2 * np.pi * (np.asarray(h) + start - peak_hour + 6) / 24)
 
 
 @dataclass
 class Journey:
-    """The result of carrying vaccine from one place to another."""
+    """What happened, sampled every few minutes. Temperatures in degC."""
 
     hours: np.ndarray
     ambient: np.ndarray
     air: np.ndarray
-    vial: np.ndarray
-    pack: np.ndarray
-    pack_enthalpy: np.ndarray  # J relative to ice at 0 degC
-    ice_fraction: np.ndarray
-    monitor: np.ndarray  # fraction of the indicator reaction completed
-    potency_lost: np.ndarray
+    middle: np.ndarray  # vials away from the ice
+    edge: np.ndarray  # vials against the ice
+    ice_heat: np.ndarray  # J, see IcePacks.enthalpy
+    ice: np.ndarray  # fraction still frozen
+    monitor: np.ndarray  # share of the vial monitor used up, on the warmer vials
+    potency_lost: np.ndarray | None
     vaccine: Vaccine
 
     @property
-    def ice_ran_out(self) -> float | None:
-        """Hour at which the last ice melted, or None."""
-        i = np.argmax(self.ice_fraction <= 0)
-        return float(self.hours[i]) if self.ice_fraction[-1] <= 0 else None
+    def coldest(self) -> float:
+        return float(min(self.middle.min(), self.edge.min()))
 
     @property
-    def froze(self) -> float | None:
-        """Hour at which the vaccine first went below its freezing point, or None."""
-        below = self.vial < self.vaccine.freezing_point
-        return float(self.hours[np.argmax(below)]) if below.any() else None
+    def warmest(self) -> float:
+        return float(max(self.middle.max(), self.edge.max()))
 
     @property
-    def verdict(self) -> str:
-        """What a health worker would do with this vial on arrival."""
-        if self.vaccine.freeze_sensitive and self.froze is not None:
-            return "discard: frozen"
+    def froze_at(self) -> float | None:
+        """Hour when any vial first passed the freezing limit."""
+        low = np.minimum(self.middle, self.edge) < self.vaccine.freezing_limit
+        return float(self.hours[np.argmax(low)]) if low.any() else None
+
+    @property
+    def ice_gone_at(self) -> float | None:
+        gone = self.ice <= 0
+        return float(self.hours[np.argmax(gone)]) if gone.any() else None
+
+    @property
+    def concerns(self) -> list[str]:
+        """Reasons to hold the vaccine back and follow the programme's own procedure."""
+        out = []
+        if self.vaccine.freeze_sensitive and self.froze_at is not None:
+            out.append(f"vials against the ice fell below {self.vaccine.freezing_limit:g} degC at {self.froze_at:.1f} h")
         if self.monitor[-1] >= 1:
-            return "discard: monitor at end point"
-        return "use"
-
-    def summary(self) -> str:
-        return (f"{self.vaccine.name}: {self.verdict}. Peak vial {self.vial.max():.1f} degC, "
-                f"minimum {self.vial.min():.1f} degC, monitor {100 * self.monitor[-1]:.0f} % used, "
-                f"potency lost {100 * self.potency_lost[-1]:.1f} %, "
-                f"ice {'out at %.1f h' % self.ice_ran_out if self.ice_ran_out else 'left over'}.")  # fmt: skip
+            out.append("the vial monitor reached its end point")
+        return out
 
 
 def carry(box: ColdBox, vaccine: Vaccine, hours: float, ambient=None, start: float = 5.0,
-          monitor_used: float = 0.0, max_step: float = 0.05) -> Journey:  # fmt: skip
-    """Carry a box of vaccine for some hours and see what arrives.
+          monitor_used: float = 0.0, sample: float = 0.05) -> Journey:  # fmt: skip
+    """Carry a box for some hours.
 
     Args:
-      ambient: callable giving outside temperature in degC against hours. Default: a hot day.
-      start: temperature of the vials and air when the lid closes.
-      monitor_used: how much of the vial monitor was already spent before this trip.
+      ambient: outside temperature as a function of hours. Default: a hot day from 07:00.
+      start: temperature of the vials when the lid closes.
+      monitor_used: share of the vial monitor already spent before this trip.
+      sample: hours between recorded points.
     """
     outside = ambient if ambient is not None else indian_day()
-    monitor, potency = vvm(vaccine.monitor), vaccine.potency
-    # State: vial temperature, pack enthalpy (J, zero when the pack is all ice at 0 degC), and the
-    # two reactions. The air holds about 24 J/K against 5000 for the vials, so it is taken as
-    # massless: its temperature follows from the balance of the three flows through it. That also
-    # keeps the equations from going stiff when the lid is open.
-    c_vial = box.vial_kg * WATER_CP
-    h_cold = -box.pack_kg * ICE_CP * max(-box.pack_start, 0)
-    opened = np.array(box.opened, float).reshape(-1, 2)
+    label, packs = vvm(vaccine.monitor), box.packs
+    potency = vaccine.potency.rate if vaccine.potency else (lambda c: 0.0)
+    c_mid = box.vial_kg * (1 - box.touching) * WATER_CP
+    c_edge = box.vial_kg * box.touching * WATER_CP
+    k_mid, k_edge = box.vial_air * (1 - box.touching), box.vial_air * box.touching
+    k_pack = box.pack_air if packs else 0.0
+    k_touch = box.contact if packs else 0.0
 
-    def pack_temperature(h):
-        if not box.pack_kg:
-            return 0.0  # no packs: the flow to them is zero, so this value is never used
-        if h < 0:
-            return h / (box.pack_kg * ICE_CP)
-        if h < box.pack_kg * ICE_LATENT:
-            return 0.0
-        return (h - box.pack_kg * ICE_LATENT) / (box.pack_kg * WATER_CP)
-
-    def flows(t, vial, h):
+    def flows(t, mid, edge, heat, lid):
         amb = float(outside(t))
-        pack = pack_temperature(h)
-        ua = box.wall_watts_per_kelvin
-        # While the lid is open, outside air pours in.
-        if len(opened) and ((t >= opened[:, 0]) & (t < opened[:, 0] + opened[:, 1] / 3600)).any():
-            ua += 50.0
-        kp = box.pack_coupling if box.pack_kg else 0.0
-        air = (ua * amb + kp * pack + box.vial_coupling * vial) / (ua + kp + box.vial_coupling)
-        return air, kp * (air - pack), box.vial_coupling * (air - vial)
+        ice = packs.temperature(heat) if packs else 0.0
+        ua = box.wall + (box.open_lid if lid else 0.0)
+        # The air weighs a few grams, so it is in balance at every moment.
+        air = (ua * amb + k_pack * ice + k_mid * mid + k_edge * edge) / (ua + k_pack + k_mid + k_edge)
+        touch = k_touch * (edge - ice)
+        return air, k_mid * (air - mid), k_edge * (air - edge) - touch, k_pack * (air - ice) + touch
 
-    def rhs(t, y):
-        vial, h = y[0], y[1]
-        _, to_pack, to_vial = flows(t, vial, h)
-        # Heat flows are in watts and time is in hours, hence the 3600.
-        return [3600 * to_vial / c_vial, 3600 * to_pack, monitor.rate(vial) / 24, potency.rate(vial) / 24]
+    # Integrate from one lid movement to the next, so that no opening can be stepped over.
+    cuts = {0.0, float(hours)}
+    for h, s in box.openings:
+        cuts |= {min(max(h, 0.0), hours), min(max(h + s / 3600, 0.0), hours)}
+    cuts = sorted(cuts)
+    y = np.array([start, start, packs.enthalpy if packs else 0.0, monitor_used, 0.0])
+    grid = np.linspace(0, hours, max(2, round(hours / sample) + 1))
+    ts, ys, airs = [], [], []
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        lid = any(h <= (a + b) / 2 < h + s / 3600 for h, s in box.openings)
 
-    t = np.arange(0, hours + 1e-9, max_step)
-    sol = solve_ivp(rhs, (0, hours), [start, h_cold, monitor_used, 0.0], t_eval=t, max_step=max_step,
-                    rtol=1e-8, atol=[1e-7, 1e-4, 1e-13, 1e-13])  # fmt: skip
-    if not sol.success:
-        raise RuntimeError(sol.message)
-    vial, h, m, p = sol.y
-    pack = np.array([pack_temperature(x) for x in h])
-    air = np.array([flows(ti, v, hi)[0] for ti, v, hi in zip(t, vial, h)])
-    ice = np.clip(1 - np.maximum(h, 0) / (box.pack_kg * ICE_LATENT), 0, 1) if box.pack_kg else np.zeros_like(t)
-    return Journey(t, np.asarray(outside(t), float), air, vial, pack, h, ice, m, 1 - np.exp(-p), vaccine)
+        def rhs(t, y, lid=lid):
+            _, to_mid, to_edge, to_ice = flows(t, y[0], y[1], y[2], lid)
+            # Heat flows are in watts and time in hours, hence the 3600.
+            return [3600 * to_mid / c_mid, 3600 * to_edge / c_edge, 3600 * to_ice,
+                    label.rate(max(y[0], y[1])) / 24, potency(max(y[0], y[1])) / 24]  # fmt: skip
 
-
-def condition_packs(box: ColdBox, minutes: float) -> ColdBox:
-    """Leave frozen packs out until their surfaces melt; a rough rule of 1 K gained per minute."""
-    return replace(box, pack_start=min(0.0, box.pack_start + minutes))
-
-
-# Representative vaccines. Potency kinetics are illustrative placeholders unless you measure yours.
-HEPATITIS_B = Vaccine("Hepatitis B", Arrhenius.from_two_points(37, 30, 45, 7), "VVM30", freeze_sensitive=True)
-DTP = Vaccine("DTP", Arrhenius.from_two_points(37, 14, 45, 3), "VVM14", freeze_sensitive=True)
-MEASLES = Vaccine("Measles (reconstituted)", Arrhenius.from_two_points(37, 2, 25, 7), "VVM2", freeze_sensitive=False)
+        want = np.union1d(grid[(grid >= a) & (grid < b)], [a, b])
+        sol = solve_ivp(rhs, (a, b), y, t_eval=want, max_step=0.1, rtol=1e-7, atol=[1e-6, 1e-6, 1e-2, 1e-12, 1e-12])
+        if not sol.success:
+            raise RuntimeError(sol.message)
+        y = sol.y[:, -1]
+        last = b == cuts[-1]
+        take = slice(None) if last else slice(None, -1)
+        ts.append(sol.t[take])
+        ys.append(sol.y[:, take])
+        airs += [flows(t, *v[:3], lid)[0] for t, v in zip(sol.t[take], sol.y.T[take])]
+    t, y = np.concatenate(ts), np.concatenate(ys, axis=1)
+    ice = np.clip(1 - np.maximum(y[2], 0) / (packs.mass * LATENT), 0, 1) if packs else np.zeros_like(t)
+    lost = 1 - np.exp(-y[4]) if vaccine.potency else None
+    return Journey(t, np.asarray(outside(t), float) * np.ones_like(t), np.array(airs), y[0], y[1], y[2], ice, y[3], lost, vaccine)

@@ -4,166 +4,198 @@ import dataclasses
 import numpy as np
 import pytest
 
-from himank import VVM_SPEC, Arrhenius, ColdBox, Vaccine, carry, condition_packs, indian_day, vvm
-from himank.box import HEPATITIS_B, ICE_LATENT, MEASLES, WATER_CP
+from himank import (
+    RANGES,
+    VVM_SPEC,
+    Arrhenius,
+    ColdBox,
+    IcePacks,
+    Vaccine,
+    carry,
+    coldest_vials,
+    draw,
+    indian_day,
+    packs_and_box,  # fmt: skip
+    vvm,
+)
+from himank.packs import ICE_CP, LATENT, WATER_CP
 
-STEADY = Vaccine("test", Arrhenius.from_two_points(37, 10, 20, 100), "VVM30")
+SHOT = Vaccine("freeze-sensitive")
 
 
-def flat(t):
-    return 30.0
+def always(c):
+    return lambda t: c
 
 
-# -- kinetics ------------------------------------------------------------------------------
+# -- the vial monitor ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("kind", list(VVM_SPEC))
 def test_monitor_reproduces_the_who_table(kind):
     d37, t2, d2 = VVM_SPEC[kind]
-    a = vvm(kind)
-    assert a.days_to_complete(37) == pytest.approx(d37)
-    assert a.days_to_complete(t2) == pytest.approx(d2)
+    assert vvm(kind).days_to_complete(37) == pytest.approx(d37)
+    assert vvm(kind).days_to_complete(t2) == pytest.approx(d2)
 
 
-def test_who_table_is_consistent_with_one_activation_energy():
-    """The +5 degC column is not used in the fit, so it is a real check on the table.
-
-    VVM30, VVM14 and VVM7 all imply 119 kJ/mol, and each clears its stated +5 degC life.
-    """
-    years = {"VVM30": 4, "VVM14": 3, "VVM7": 2}
-    energies = []
-    for kind, need in years.items():
-        a = vvm(kind)
-        energies.append(a.activation_energy)
-        assert a.days_to_complete(5) / 365.25 > need
-    assert np.std(energies) / np.mean(energies) < 0.001
-    assert np.mean(energies) == pytest.approx(119_000, rel=0.01)
-    # A VVM2 sits on a different chemistry and is fitted to +5 degC, not +25.
-    assert vvm("VVM2").activation_energy == pytest.approx(106_000, rel=0.01)
+def test_monitor_respects_the_lower_bounds_at_5_degrees():
+    """The table also asks for at least 4, 3 and 2 years at +5 degC. Those were not fitted."""
+    for kind, years in {"VVM30": 4, "VVM14": 3, "VVM7": 2}.items():
+        assert vvm(kind).days_to_complete(5) > 365.25 * years
 
 
-def test_rate_is_arrhenius():
-    a = Arrhenius(100_000, 0.5)
-    assert a.rate(37) == pytest.approx(0.5)
-    assert np.log(a.rate(np.array([0, 20, 40]))) == pytest.approx(
-        np.polyval(np.polyfit(1 / (np.array([0, 20, 40]) + 273.15), np.log(a.rate(np.array([0, 20, 40]))), 1),
-                   1 / (np.array([0, 20, 40]) + 273.15)))  # fmt: skip
-    assert a.q10 > 1
+def test_arrhenius_slope():
+    a = Arrhenius(90_000, 0.5)
+    t = np.array([5.0, 40.0]) + 273.15
+    slope = np.diff(np.log(a.rate(t - 273.15))) / np.diff(1 / t)
+    assert -slope[0] * 8.314462618 == pytest.approx(90_000)
     with pytest.raises(ValueError):
         Arrhenius.from_two_points(25, 1, 25, 2)
     with pytest.raises(ValueError):
         vvm("VVM99")
 
 
-# -- heat flow -----------------------------------------------------------------------------
+# -- ice packs on a table --------------------------------------------------------------------
 
 
-def test_an_empty_box_relaxes_exponentially():
-    """With no ice, the box is a single capacitance: T approaches ambient as exp(-UA t / C)."""
-    box = ColdBox(litres=20, pack_kg=0, vial_kg=2.0, wall_watts_per_kelvin=0.5, vial_coupling=0.8)
-    j = carry(box, STEADY, 20, ambient=flat, start=5.0)
-    tau = box.vial_kg * WATER_CP / box.effective_conductance / 3600
-    assert j.vial == pytest.approx(30 - 25 * np.exp(-j.hours / tau), abs=0.05)
+def test_conditioning_matches_a_brute_force_integration():
+    p, room, film, exposed = IcePacks.frozen(-22), 28.0, 9.0, 0.7
+    h, dt = p.enthalpy, 0.05
+    for k in range(int(70 * 60 / dt)):
+        if k % int(10 * 60 / dt) == 0:
+            got = p.conditioned(k * dt / 60, room, film, exposed)
+            assert got.enthalpy == pytest.approx(h, abs=2e-4 * p.mass * LATENT)
+        h += dt * film * exposed * p.area * (room - p.temperature(h))
 
 
-def test_ice_lasts_as_long_as_the_heat_leak_allows():
-    """Melting is paced by the leak: 0 degC inside, so the heat in is UA (ambient - 0)."""
-    box = ColdBox(litres=20, pack_kg=1.0, pack_start=0.0, vial_kg=0.05, wall_watts_per_kelvin=0.5)
-    j = carry(box, STEADY, 80, ambient=flat, start=0.0)
-    # At steady state the vials sit at the air temperature and pass no heat, so all the leak
-    # reaches the ice through the wall and the pack coupling in series.
-    want = 1.0 * ICE_LATENT / (box.pack_conductance * 30) / 3600
-    assert j.ice_ran_out == pytest.approx(want, rel=0.02)
-    assert j.pack[j.hours < want * 0.9] == pytest.approx(0, abs=0.01)
+def test_time_to_melt_is_consistent_with_conditioning():
+    p = IcePacks.frozen(-18)
+    for melted in (0.0, 0.02, 0.3):
+        q = p.conditioned(p.minutes_to(melted, 25), 25)
+        assert q.melted == pytest.approx(melted, abs=1e-9) and q.temperature() == pytest.approx(0, abs=1e-9)
+    half = p.conditioned(10, 25)
+    assert half.conditioned(half.minutes_to(0.02, 25), 25).melted == pytest.approx(0.02)
+    assert p.minutes_to(0, 0) == np.inf
 
 
-def test_energy_is_conserved():
-    box = ColdBox(pack_kg=2.0, pack_start=-15.0)
-    j = carry(box, STEADY, 40, ambient=indian_day())
-    leaked = np.trapezoid(box.wall_watts_per_kelvin * (j.ambient - j.air), j.hours * 3600)
-    sensible = box.vial_kg * WATER_CP * (j.vial[-1] - j.vial[0])
-    into_pack = j.pack_enthalpy[-1] - j.pack_enthalpy[0]
-    assert leaked == pytest.approx(sensible + into_pack, rel=2e-3)
-    assert j.pack_enthalpy[0] == pytest.approx(-box.pack_kg * 2050 * 15)
+def test_one_temperature_per_pack_is_a_fair_approximation():
+    assert IcePacks().biot(RANGES["film"][1]) < 0.1
+    with pytest.raises(ValueError):
+        IcePacks.frozen(3)
 
 
-def test_ice_cannot_cool_below_zero_or_warm_while_melting():
-    j = carry(ColdBox(pack_start=-20), STEADY, 60)
-    melting = (j.ice_fraction > 0.02) & (j.ice_fraction < 0.98)
-    assert j.pack[melting] == pytest.approx(0, abs=0.01)
-    assert (np.diff(j.ice_fraction) <= 1e-9).all()  # never refreezes on a warm day
+def test_spread_between_arrangements_is_of_the_size_path_measured():
+    """PATH timed packs from -25 degC in rooms at 20 to 23 degC and found that arrangement alone
+    moves the conditioning time by up to 39 minutes. The model's range should be comparable."""
+    p = IcePacks.frozen(-25)
+    slow, fast = (p.minutes_to(0.02, 21.5, film=9, exposed=x) for x in RANGES["exposed"])
+    assert 15 < slow - fast < 60
 
 
-def test_opening_the_lid_warms_the_box():
-    box = ColdBox(pack_kg=0, vial_kg=1.0)
-    shut = carry(box, STEADY, 5, ambient=flat, start=5.0)
-    lid = dataclasses.replace(box, opened=tuple((h, 300) for h in (1, 2, 3, 4)))
-    opened = carry(lid, STEADY, 5, ambient=flat, start=5.0)
-    assert opened.vial[-1] > shut.vial[-1] + 1
-    assert opened.air.max() > shut.air.max() + 5
+# -- the box ---------------------------------------------------------------------------------
 
 
-# -- what comes out ------------------------------------------------------------------------
+def test_warming_without_ice_is_exponential():
+    # With equal coupling per kilogram both groups of vials move together: one capacity, two
+    # resistances in series.
+    box = ColdBox(packs=None, wall=0.5, vial_kg=2.0, vial_air=0.8)
+    j = carry(box, SHOT, 20, ambient=always(30))
+    tau = 2.0 * WATER_CP * (1 / 0.5 + 1 / 0.8) / 3600
+    assert j.middle == pytest.approx(30 - 25 * np.exp(-j.hours / tau), abs=1e-3)
+    assert j.edge == pytest.approx(j.middle, abs=1e-6)
 
 
-def test_monitor_matches_a_flat_hold():
-    """Held at one temperature, the monitor must advance at exactly its rated rate."""
-    for celsius in (10.0, 30.0, 37.0):
-        # Ambient, air and vials all at one temperature: nothing moves but the chemistry.
-        box = ColdBox(pack_kg=0, vial_kg=0.2, litres=1)
-        j = carry(box, HEPATITIS_B, 48, ambient=lambda t, c=celsius: c, start=celsius)
-        assert j.vial == pytest.approx(celsius)
-        assert j.monitor[-1] == pytest.approx(2 / vvm("VVM30").days_to_complete(celsius), rel=1e-3)
+def test_ice_lasts_as_long_as_the_leak_allows():
+    # Light vials settle at once, so the heat reaches the ice through a fixed network.
+    box = ColdBox(packs=IcePacks(), wall=0.5, vial_kg=0.01, contact=0.0)
+    j = carry(box, SHOT, 14, ambient=always(30), start=5)
+    u = 1 / (1 / box.wall + 1 / box.pack_air)
+    assert j.ice_gone_at == pytest.approx(box.packs.mass * LATENT / (u * 30) / 3600, rel=0.01)
 
 
-def test_potency_loss_is_first_order():
-    box = ColdBox(pack_kg=0, vial_kg=0.2, litres=1)
-    j = carry(box, MEASLES, 24, ambient=lambda t: 37.0, start=37.0)
-    assert j.potency_lost[-1] == pytest.approx(1 - np.exp(-1 / MEASLES.potency.days_to_complete(37)), rel=1e-3)
+@pytest.mark.parametrize("seed", range(3))
+def test_energy_is_conserved_with_the_lid_moving(seed):
+    case = draw(5, seed)[seed]
+    box = packs_and_box(case, minutes=5, openings=((1.0, 120), (3.3, 45), (3.31, 200)))
+    j = carry(box, SHOT, 12, sample=0.005)
+    lid = np.array([any(h <= t < h + s / 3600 for h, s in box.openings) for t in j.hours])
+    leak = (box.wall + box.open_lid * lid) * (j.ambient - j.air)
+    # Left-hand rule across lid movements, trapezoid elsewhere.
+    dt = np.diff(j.hours) * 3600
+    heat = np.sum(np.where(lid[1:] == lid[:-1], (leak[1:] + leak[:-1]) / 2, leak[:-1]) * dt)
+    vials = WATER_CP * box.vial_kg * ((1 - box.touching) * (j.middle[-1] - 5) + box.touching * (j.edge[-1] - 5))
+    assert heat == pytest.approx(vials + j.ice_heat[-1] - j.ice_heat[0], rel=2e-3)
 
 
-def test_monitor_carries_over_between_trips():
-    box = ColdBox(pack_kg=0, vial_kg=0.2, litres=1)
-    kw = dict(ambient=lambda t: 30.0, start=30.0)
-    a = carry(box, HEPATITIS_B, 24, **kw)
-    b = carry(box, HEPATITIS_B, 24, monitor_used=a.monitor[-1], **kw)
-    whole = carry(box, HEPATITIS_B, 48, **kw)
-    assert b.monitor[-1] == pytest.approx(whole.monitor[-1], rel=1e-6)
+def test_short_openings_are_not_stepped_over():
+    box = ColdBox(packs=None, openings=tuple((h, 20) for h in range(1, 5)))
+    shut = carry(dataclasses.replace(box, openings=()), SHOT, 5, ambient=always(40))
+    opened = carry(box, SHOT, 5, ambient=always(40))
+    # Eighty seconds in all: a small effect, but a fixed-step integrator would miss it altogether.
+    assert 0.03 < opened.middle[-1] - shut.middle[-1] < 0.3
 
 
-def test_frozen_packs_ruin_a_freeze_sensitive_vaccine_and_conditioning_saves_it():
-    """The failure WHO warns about: ice straight from the freezer takes the vials below zero."""
-    box = ColdBox(pack_start=-20)
-    cold = carry(box, HEPATITIS_B, 30)
-    assert cold.vial.min() < HEPATITIS_B.freezing_point
-    assert cold.froze is not None and cold.verdict == "discard: frozen"
-    warm = carry(condition_packs(box, 20), HEPATITIS_B, 30)
-    assert warm.vial.min() > HEPATITIS_B.freezing_point
-    assert warm.froze is None and warm.verdict == "use"
-    # The same trip is harmless for a vaccine that tolerates freezing.
-    assert carry(box, MEASLES, 30).verdict == "use"
+def test_vials_never_leave_the_range_of_their_surroundings():
+    for case in draw(20, 3):
+        j = carry(packs_and_box(case, minutes=8), SHOT, 10)
+        low = min(j.ice_heat[0] / (1.6 * ICE_CP), 5)
+        for x in (j.middle, j.edge, j.air):
+            assert x.min() >= low - 1e-6 and x.max() <= max(j.ambient.max(), 5) + 1e-6
 
 
-def test_a_long_hot_trip_ends_the_monitor():
-    box = ColdBox(pack_kg=0.2, pack_start=0, wall_watts_per_kelvin=1.5)
-    j = carry(box, MEASLES, 72, ambient=indian_day(mean=36))
-    assert j.monitor[-1] >= 1 and j.verdict == "discard: monitor at end point"
-    assert "discard" in j.summary()
+def test_result_does_not_depend_on_the_sampling():
+    box = ColdBox(openings=((2.0, 45),))
+    a, b = carry(box, SHOT, 10, sample=0.1), carry(box, SHOT, 10, sample=0.01)
+    assert a.edge[-1] == pytest.approx(b.edge[-1], abs=1e-3)
+    assert a.coldest == pytest.approx(b.coldest, abs=0.02)
 
 
-def test_conditioning_cannot_go_past_zero():
-    assert condition_packs(ColdBox(pack_start=-20), 600).pack_start == 0.0
+# -- what it means ---------------------------------------------------------------------------
 
 
-def test_the_integrator_has_converged():
-    a = carry(ColdBox(), HEPATITIS_B, 30, max_step=0.05)
-    b = carry(ColdBox(), HEPATITIS_B, 30, max_step=0.0125)
-    assert a.vial == pytest.approx(b.vial[::4], abs=0.02)
-    assert a.monitor[-1] == pytest.approx(b.monitor[-1], rel=1e-3)
-    assert a.ice_fraction == pytest.approx(b.ice_fraction[::4], abs=2e-3)
+def test_ice_at_zero_cannot_freeze_anything():
+    """The physics behind the shake test: once ice and water share a pack it is at 0 degC, and
+    nothing in a warm-weather box can get colder than its coldest part."""
+    assert coldest_vials(draw(60, 1), SHOT, melted=0.02).min() >= 0
 
 
-def test_a_box_must_hold_vaccine():
-    for bad in (dict(vial_kg=0), dict(wall_watts_per_kelvin=0), dict(pack_kg=-1)):
+def test_ice_from_the_freezer_is_a_danger_in_most_plausible_boxes():
+    cold = coldest_vials(draw(60, 1), SHOT, minutes=0)
+    assert 0.6 < np.mean(cold < SHOT.freezing_limit) < 1
+
+
+def test_vials_against_the_ice_are_the_ones_at_risk():
+    j = carry(ColdBox(), SHOT, 10)
+    assert j.edge.min() < j.middle.min() - 1
+    assert j.froze_at is not None and "against the ice" in j.concerns[0]
+    assert carry(ColdBox(), dataclasses.replace(SHOT, freeze_sensitive=False), 10).concerns == []
+    # The vial monitor is a heat indicator. It has nothing to say about this.
+    assert j.monitor[-1] < 0.01
+
+
+def test_monitor_and_potency_over_a_steady_hold():
+    v = dataclasses.replace(SHOT, monitor="VVM2", potency=Arrhenius(90_000, 0.2))
+    j = carry(ColdBox(packs=None), v, 24, ambient=always(37), start=37)
+    assert j.monitor[-1] == pytest.approx(0.5, rel=1e-5)
+    assert j.potency_lost[-1] == pytest.approx(1 - np.exp(-0.2), rel=1e-5)
+    rest = carry(ColdBox(packs=None), v, 24, ambient=always(37), start=37, monitor_used=j.monitor[-1])
+    assert rest.monitor[-1] == pytest.approx(1, rel=1e-5)
+    assert carry(ColdBox(), SHOT, 1).potency_lost is None
+
+
+def test_draw_covers_every_range_evenly():
+    cases = draw(50, 2)
+    for k, (lo, hi) in RANGES.items():
+        x = np.sort([np.log(c[k] / lo) / np.log(hi / lo) for c in cases])
+        assert (np.floor(x * 50) == np.arange(50)).all()
+
+
+def test_day_peaks_when_it_should():
+    day = indian_day(mean=30, swing=6, peak_hour=15, start=7)
+    h = np.linspace(0, 24, 2401)
+    assert h[np.argmax(day(h))] == pytest.approx(8, abs=0.02) and day(8.0) == pytest.approx(36)
+
+
+def test_impossible_boxes_are_refused():
+    for bad in (dict(wall=0), dict(vial_kg=0), dict(touching=1.0), dict(contact=-1)):
         with pytest.raises(ValueError):
             ColdBox(**bad)
