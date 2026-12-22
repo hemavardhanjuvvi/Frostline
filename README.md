@@ -6,6 +6,8 @@
 
 > **This is a research model, not guidance.** For real vaccine, follow your programme's procedure and WHO's. Version 0.1 of this README gave conditioning times of 3 to 8 minutes. They came from a warming rate I had assumed, they were far too short, and they are withdrawn.
 
+**Try it live: [hemu171.github.io/Himank](https://hemu171.github.io/Himank/).** Move a slider and 300 different carriers are worked out again in your browser.
+
 Carriers are kept cold with frozen water packs. Many vaccines are ruined by freezing, and a pack straight from the freezer is at about −20 °C. So packs are first *conditioned*: left out until the ice inside is at 0 °C and moves when the pack is shaken.
 
 How long does that take, and what happens if it is cut short? The answer depends on heat-transfer coefficients that nobody knows for a given box. Himank does not pick values for them. It tries every plausible combination and reports what survives.
@@ -63,6 +65,7 @@ To replace my ranges with your box, log its warm-up once and fit `wall`, `pack_a
 | Monitor against both fitted points of the WHO table, all four types | exact |
 | Monitor against the table's minimum life at +5 °C, not fitted | clears the minimum |
 | Ice at 0 °C never freezes a vial, in random boxes | holds |
+| The browser demo against the Python model, 85 random carriers | 0.03 °C |
 
 ## Limits
 

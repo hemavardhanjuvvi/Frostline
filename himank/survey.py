@@ -44,4 +44,4 @@ def packs_and_box(p: dict[str, float], minutes: float | None = None, melted: flo
 
 def coldest_vials(cases, vaccine: Vaccine, hours: float = 10.0, **kw) -> np.ndarray:
     """Lowest temperature of any vial in each plausible carrier."""
-    return np.array([carry(packs_and_box(p, **kw), vaccine, hours, sample=0.1).coldest for p in cases])
+    return np.array([carry(packs_and_box(p, **kw), vaccine, hours, sample=0.02).coldest for p in cases])

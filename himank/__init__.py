@@ -6,6 +6,6 @@ from .kinetics import VVM_SPEC, Arrhenius, Vaccine, vvm
 from .packs import IcePacks
 from .survey import RANGES, coldest_vials, draw, packs_and_box
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = ["RANGES", "VVM_SPEC", "Arrhenius", "ColdBox", "IcePacks", "Journey", "Vaccine", "carry", "coldest_vials",
            "draw", "indian_day", "packs_and_box", "vvm"]  # fmt: skip
