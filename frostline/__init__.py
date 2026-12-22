@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Himank: heat, ice and vial monitors on one timeline."""
+"""Frostline: heat, ice and vial monitors on one timeline."""
 
 from .box import ColdBox, Journey, carry, indian_day
 from .kinetics import VVM_SPEC, Arrhenius, Vaccine, vvm

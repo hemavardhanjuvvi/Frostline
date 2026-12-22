@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// The model of himank/packs.py, box.py and kinetics.py, small enough to run live in a page.
+// The model of frostline/packs.py, box.py and kinetics.py, small enough to run live in a page.
 // tests/test_demo.py checks it against the Python code.
 (function (root) {
   "use strict";
@@ -58,7 +58,7 @@
     return out;
   }
 
-  // Same ranges as himank/survey.py. They are judgement, not measurements.
+  // Same ranges as frostline/survey.py. They are judgement, not measurements.
   const RANGES = { wall: [0.2, 1], pack_air: [1, 6], vial_air: [0.2, 2], touching: [0.1, 0.5], contact: [0.05, 1], film: [6, 14], exposed: [0.5, 1] };
   function carriers(n, seed = 1) { // Latin hypercube, uniform in the logarithm
     let a = seed;
@@ -72,6 +72,6 @@
     return all;
   }
 
-  root.Himank = { minutesTo, conditioned, carry, day, carriers, iceTemperature, RANGES, MASS, LATENT };
-  if (typeof module !== "undefined") module.exports = root.Himank;
+  root.Frostline = { minutesTo, conditioned, carry, day, carriers, iceTemperature, RANGES, MASS, LATENT };
+  if (typeof module !== "undefined") module.exports = root.Frostline;
 })(typeof window !== "undefined" ? window : globalThis);

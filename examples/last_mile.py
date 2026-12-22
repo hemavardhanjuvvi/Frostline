@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from himank import ColdBox, IcePacks, Vaccine, carry, coldest_vials, draw
+from frostline import ColdBox, IcePacks, Vaccine, carry, coldest_vials, draw
 
 SHOT = Vaccine("freeze-sensitive, VVM30")
 MINUTES = np.arange(0, 41, 5)

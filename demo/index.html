@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Himank: can ice ruin a vaccine on a hot day?</title>
+<title>Frostline: can ice ruin a vaccine on a hot day?</title>
 <meta name="description" content="A live model of 300 vaccine carriers. See how many let vials get cold enough to freeze.">
 <style>
   :root { --bg:#f3f7fa; --ink:#14212b; --soft:#566773; --line:#cfdae2; --panel:#fff; --cold:#1c5fa8; --ice:#8cc4ea; --warm:#c8562b; --mid:#6b7c87; --pale:#dfe7ec; }
@@ -58,21 +58,21 @@
       <div><canvas id="plot" role="img" aria-label="Temperature of the vials over ten hours"></canvas><p class="soft" id="story"></p></div>
     </div>
   </section>
-  <p class="soft" style="margin-top:26px">The model, its tests against the Python code, its ranges and its limits: <a href="https://github.com/hemu171/Himank">github.com/hemu171/Himank</a></p>
+  <p class="soft" style="margin-top:26px">The model, its tests against the Python code, its ranges and its limits: <a href="https://github.com/hemu171/Frostline">github.com/hemu171/Frostline</a></p>
 </main>
 <script src="carrier.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id), css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-const HOURS = 10, LIMIT = -0.5; let boxes = Himank.carriers(300, 4), results = [], loose = false, one = null;
+const HOURS = 10, LIMIT = -0.5; let boxes = Frostline.carriers(300, 4), results = [], loose = false, one = null;
 const deg = (t) => `${t.toFixed(1).replace("-", "−")}\u00a0°C`;
 const settings = () => ({ room: +$("R").value, freezer: +$("F").value });
-const outside = () => Himank.day(+$("P").value - 8, 8);
+const outside = () => Frostline.day(+$("P").value - 8, 8);
 const lids = () => Array.from({ length: +$("L").value }, (_, i) => [(i + 1) * HOURS / (+$("L").value + 1), 60]);
-const minutes = (p) => (loose ? Himank.minutesTo(0.05, p) : +$("M").value);
-const go = (b, step) => { const p = { ...b, ...settings() }; return Himank.carry(p, Himank.conditioned(minutes(p), p), HOURS, outside(), lids(), step); };
+const minutes = (p) => (loose ? Frostline.minutesTo(0.05, p) : +$("M").value);
+const go = (b, step) => { const p = { ...b, ...settings() }; return Frostline.carry(p, Frostline.conditioned(minutes(p), p), HOURS, outside(), lids(), step); };
 // Fixed order, worst first, so that a dot stays where it is while the sliders move.
-{ const base = { room: 25, freezer: 20 }; const c = boxes.map((b) => { const p = { ...b, ...base }; return Himank.carry(p, Himank.conditioned(0, p), HOURS, Himank.day(32, 8)).coldest; });
+{ const base = { room: 25, freezer: 20 }; const c = boxes.map((b) => { const p = { ...b, ...base }; return Frostline.carry(p, Frostline.conditioned(0, p), HOURS, Frostline.day(32, 8)).coldest; });
   boxes = boxes.map((b, i) => [c[i], b]).sort((x, y) => x[0] - y[0]).map((x) => x[1]); }
 
 function survey() {
@@ -92,14 +92,14 @@ function dots() {
 }
 function inside() { one = go(boxes[+$("B").value - 1], 0.02); $("which").textContent = `${$("B").value} of 300`; plot(); cut(); story(); }
 function story() {
-  const p = { ...boxes[+$("B").value - 1], ...settings() }, h0 = Himank.conditioned(minutes(p), p), t0 = Himank.iceTemperature(h0), ice = 1 - Math.max(0, one.heat.at(-1)) / (Himank.MASS * Himank.LATENT);
+  const p = { ...boxes[+$("B").value - 1], ...settings() }, h0 = Frostline.conditioned(minutes(p), p), t0 = Frostline.iceTemperature(h0), ice = 1 - Math.max(0, one.heat.at(-1)) / (Frostline.MASS * Frostline.LATENT);
   $("story").textContent = `The packs went in at ${deg(t0)} after ${Math.round(minutes(p))} min. ` + (one.below !== null ? `Vials against the ice passed −0.5 °C after ${one.below < 1 ? Math.max(1, Math.round(one.below * 60)) + " min" : one.below.toFixed(1) + " h"} and reached ${deg(Math.min(...one.edge))}. ` : `No vial fell below −0.5 °C. `)
     + `The heat-sensitive label on the vials used ${(100 * one.monitor.at(-1)).toFixed(2)} % of its life, so it shows nothing unusual. ${ice > 0 ? Math.round(100 * ice) + " % of the ice is left." : "The ice is all gone."}`;
 }
 function plot() {
   const c = $("plot"), g = c.getContext("2d"), z = devicePixelRatio || 1, W = c.clientWidth, narrow = W < 480, H = narrow ? 230 : W / 2.3, L = 46, B = 40, T = 10, R = narrow ? 92 : 132;
   c.style.height = H + "px"; c.width = W * z; c.height = H * z; g.scale(z, z);
-  const ice = one.heat.map(Himank.iceTemperature), lo = Math.floor((Math.min(-2, ...one.edge) - 0.5) / 2) * 2, hi = Math.ceil(Math.max(8, ...one.middle) / 2) * 2;
+  const ice = one.heat.map(Frostline.iceTemperature), lo = Math.floor((Math.min(-2, ...one.edge) - 0.5) / 2) * 2, hi = Math.ceil(Math.max(8, ...one.middle) / 2) * 2;
   const X = (t) => L + (W - L - R) * t / HOURS, Y = (v) => T + (H - T - B) * (hi - v) / (hi - lo);
   g.clearRect(0, 0, W, H); g.font = "13px Segoe UI, system-ui, sans-serif"; g.lineWidth = 1; g.textBaseline = "middle";
   const tick = hi - lo > 16 ? 4 : 2;
@@ -118,7 +118,7 @@ function plot() {
 const mix = (t) => { const stops = [[-10, [18, 62, 130]], [-0.5, [60, 130, 205]], [0, [150, 200, 235]], [5, [214, 228, 234]], [12, [240, 190, 150]], [25, [205, 90, 45]]];
   let i = 1; while (i < stops.length - 1 && t > stops[i][0]) i++; const [a, p] = stops[i - 1], [b, q] = stops[i], f = Math.min(1, Math.max(0, (t - a) / (b - a))); return `rgb(${p.map((v, j) => Math.round(v + f * (q[j] - v))).join()})`; };
 function cut() {
-  const h = +$("H").value, i = Math.min(one.t.findIndex((t) => t >= h - 1e-9), one.t.length - 1), melt = Math.min(1, Math.max(0, one.heat[i] / (Himank.MASS * Himank.LATENT))), ice = Himank.iceTemperature(one.heat[i]);
+  const h = +$("H").value, i = Math.min(one.t.findIndex((t) => t >= h - 1e-9), one.t.length - 1), melt = Math.min(1, Math.max(0, one.heat[i] / (Frostline.MASS * Frostline.LATENT))), ice = Frostline.iceTemperature(one.heat[i]);
   $("oH").value = `${Math.floor(h)} h ${String(Math.round(h % 1 * 60)).padStart(2, "0")} min`; const o = [];
   o.push(`<rect x="8" y="20" width="234" height="186" rx="14" fill="${css("--pale")}" stroke="${css("--mid")}" stroke-width="2"/><rect x="30" y="42" width="190" height="142" rx="5" fill="${css("--panel")}"/><rect x="2" y="10" width="246" height="22" rx="8" fill="${css("--mid")}"/>`);
   for (const [x, y, w, k] of [[34, 46, 22, 134], [194, 46, 22, 134]]) o.push(`<rect x="${x}" y="${y}" width="${w}" height="${k}" rx="4" fill="${mix(ice)}"/><rect x="${x}" y="${y}" width="${w}" height="${k * melt}" rx="4" fill="${css("--warm")}" opacity=".28"/>`);

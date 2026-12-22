@@ -9,9 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from himank import Vaccine, carry, coldest_vials, draw, indian_day
-from himank.packs import IcePacks
-from himank.survey import RANGES, packs_and_box
+from frostline import Vaccine, carry, coldest_vials, draw, indian_day
+from frostline.packs import IcePacks
+from frostline.survey import RANGES, packs_and_box
 
 node = shutil.which("node")
 pytestmark = pytest.mark.skipif(not node, reason="needs node")

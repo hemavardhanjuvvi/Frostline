@@ -1,10 +1,10 @@
 Required Notice: Copyright 2026 Hemavardhan Juvvi (https://github.com/hemu171)
 
-Himank is licensed under the PolyForm Noncommercial License 1.0.0 (LICENSE).
+Frostline is licensed under the PolyForm Noncommercial License 1.0.0 (LICENSE).
 Commercial licences are available from the licensor; see COMMERCIAL.md.
 
-Himank depends on NumPy and SciPy (BSD), which are installed separately.
+Frostline depends on NumPy and SciPy (BSD), which are installed separately.
 
 Vaccine vial monitor reaction rates are the figures published by the World Health Organization in
-PQS performance specification E006/IN05.4, table 1a. Himank is not affiliated with or endorsed by
+PQS performance specification E006/IN05.4, table 1a. Frostline is not affiliated with or endorsed by
 the WHO, and is not a substitute for a qualified temperature monitor.

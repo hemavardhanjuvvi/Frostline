@@ -1,16 +1,16 @@
-# Himank
+# Frostline
 
-[![Tests](https://github.com/hemu171/Himank/actions/workflows/test.yml/badge.svg)](https://github.com/hemu171/Himank/actions/workflows/test.yml) ![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-blue)
+[![Tests](https://github.com/hemu171/Frostline/actions/workflows/test.yml/badge.svg)](https://github.com/hemu171/Frostline/actions/workflows/test.yml) ![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-blue)
 
 **A vaccine carrier on a hot day: heat, melting ice, and vials that can freeze next to it.**
 
 > **This is a research model, not guidance.** For real vaccine, follow your programme's procedure and WHO's. Version 0.1 of this README gave conditioning times of 3 to 8 minutes. They came from a warming rate I had assumed, they were far too short, and they are withdrawn.
 
-**Try it live: [hemu171.github.io/Himank](https://hemu171.github.io/Himank/).** Move a slider and 300 different carriers are worked out again in your browser.
+**Try it live: [hemu171.github.io/Frostline](https://hemu171.github.io/Frostline/).** Move a slider and 300 different carriers are worked out again in your browser.
 
 Carriers are kept cold with frozen water packs. Many vaccines are ruined by freezing, and a pack straight from the freezer is at about −20 °C. So packs are first *conditioned*: left out until the ice inside is at 0 °C and moves when the pack is shaken.
 
-How long does that take, and what happens if it is cut short? The answer depends on heat-transfer coefficients that nobody knows for a given box. Himank does not pick values for them. It tries every plausible combination and reports what survives.
+How long does that take, and what happens if it is cut short? The answer depends on heat-transfer coefficients that nobody knows for a given box. Frostline does not pick values for them. It tries every plausible combination and reports what survives.
 
 ![Left: vials against frozen packs fall below the limit within minutes. Right: share of carriers at risk against conditioning time](docs/last_mile.png)
 
@@ -29,11 +29,11 @@ Do not read a safe time off the right-hand plot. Its shape depends on ranges I c
 ## Use it
 
 ```sh
-pip install git+https://github.com/hemu171/Himank
+pip install git+https://github.com/hemu171/Frostline
 ```
 
 ```python
-from himank import ColdBox, IcePacks, Vaccine, carry, indian_day
+from frostline import ColdBox, IcePacks, Vaccine, carry, indian_day
 
 packs = IcePacks.frozen(-20, count=4, kg=0.4)
 print(packs.minutes_to(melted=0.05, room=25, film=9, exposed=0.7))   # minutes until the ice is loose
@@ -45,7 +45,7 @@ print(trip.coldest, trip.froze_at, trip.concerns)
 
 `trip` holds the full history: `hours`, `air`, `middle`, `edge`, `ice`, `monitor`. The outside temperature is any function of hours, so a logger's readings will do.
 
-To replace my ranges with your box, log its warm-up once and fit `wall`, `pack_air`, `vial_air` and `contact`. `himank.draw` and `himank.coldest_vials` run the survey above.
+To replace my ranges with your box, log its warm-up once and fit `wall`, `pack_air`, `vial_air` and `contact`. `frostline.draw` and `frostline.coldest_vials` run the survey above.
 
 ## How it works
 
@@ -69,7 +69,7 @@ To replace my ranges with your box, log its warm-up once and fit `wall`, `pack_a
 
 ## Limits
 
-- The ranges in `himank/survey.py` are engineering judgement. A percentage such as 87 % describes those ranges, not the carriers in use.
+- The ranges in `frostline/survey.py` are engineering judgement. A percentage such as 87 % describes those ranges, not the carriers in use.
 - Passing −0.5 °C means a vial is *at risk*. Vaccine can supercool and stay liquid below that. The limit is the one WHO applies when testing refrigerators.
 - There are two groups of vials. A real box has a full temperature field, and cartons, foam pads and dead air that change the contact with the ice.
 - The day is warm throughout. In a cold climate the surroundings can freeze vaccine without any ice.

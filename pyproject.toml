@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "himank-sim"
+name = "frostline-sim"
 version = "0.3.0"
 description = "Heat, ice and vial monitors in a vaccine carrier, over every plausible set of heat-transfer coefficients."
 readme = "README.md"
@@ -17,10 +17,10 @@ dependencies = ["numpy>=1.24", "scipy>=1.10"]
 test = ["pytest", "ruff", "matplotlib"]
 
 [project.urls]
-Homepage = "https://github.com/hemu171/Himank"
+Homepage = "https://github.com/hemu171/Frostline"
 
 [tool.setuptools]
-packages = ["himank"]
+packages = ["frostline"]
 
 [tool.ruff]
 line-length = 120

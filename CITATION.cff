@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use Himank in research or teaching, please cite it as below."
-title: "Himank"
+message: "If you use Frostline in research or teaching, please cite it as below."
+title: "Frostline"
 abstract: "Simulates a vaccine carrier on a hot day: ice-pack conditioning, melting, lid openings, vials against the ice and away from it, and WHO vaccine vial monitor kinetics, with unknown heat-transfer coefficients carried as ranges."
 type: software
 authors:
@@ -8,7 +8,7 @@ authors:
     given-names: "Hemavardhan"
     alias: "hemu171"
     affiliation: "BITS Pilani"
-repository-code: "https://github.com/hemu171/Himank"
+repository-code: "https://github.com/hemu171/Frostline"
 license: PolyForm-Noncommercial-1.0.0
 date-released: "2026-12-22"
 version: "0.3.0"

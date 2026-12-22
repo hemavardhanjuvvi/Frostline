@@ -4,7 +4,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from himank import (
+from frostline import (
     RANGES,
     VVM_SPEC,
     Arrhenius,
@@ -18,7 +18,7 @@ from himank import (
     packs_and_box,  # fmt: skip
     vvm,
 )
-from himank.packs import ICE_CP, LATENT, WATER_CP
+from frostline.packs import ICE_CP, LATENT, WATER_CP
 
 SHOT = Vaccine("freeze-sensitive")
 
