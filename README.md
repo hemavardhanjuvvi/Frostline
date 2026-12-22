@@ -26,6 +26,18 @@ How long does that take, and what happens if it is cut short? The answer depends
 
 Do not read a safe time off the right-hand plot. Its shape depends on ranges I chose by judgement. The two endpoints do not: ice below 0 °C is a hazard, and ice at 0 °C is not.
 
+## Can the box do it instead of the person?
+
+Conditioning works only if someone does it properly every time. So I asked what a carrier would need for packs that come straight from the freezer.
+
+![Left: insulation trades freezing for overheating. Right: with 125 to 150 g of water the freezing risk is gone and nothing else gets worse](docs/water_jacket.png)
+
+- **Insulating the vials from the ice does not work.** It protects them from the cold and from being cooled. Whatever the thickness, at most 7 % of the 300 carriers stay both above −0.5 °C and below 10 °C.
+- **A jacket of water does.** The cold of the packs goes into freezing the water, which stays at 0 °C until it has all frozen. With 150 g next to 1.6 kg of ice, no carrier lets a vial freeze. 62 % stay within both limits, against 59 % with properly conditioned packs, and more ice is left at the end of the day.
+- **The amount follows from an energy balance, not from the unknowns.** The water must be able to take up what it costs to warm the packs to 0 °C. For packs at −25 °C and water at 25 °C that is 187 g (`safe_jacket`), whatever the heat-transfer coefficients are.
+
+The idea is not mine. PATH's [Freeze-Safe design](https://www.path.org/our-impact/articles/breakthrough-vaccine-carrier-solves-an-invisible-challenge-to-vaccine-potency/) puts a liner of phase-change material between packs and vaccine, and later versions use water. The model shows why it has to be something that freezes, and how little is enough. ([`examples/water_jacket.py`](examples/water_jacket.py))
+
 ## Use it
 
 ```sh
@@ -45,7 +57,7 @@ print(trip.coldest, trip.froze_at, trip.concerns)
 
 `trip` holds the full history: `hours`, `air`, `middle`, `edge`, `ice`, `monitor`. The outside temperature is any function of hours, so a logger's readings will do.
 
-To replace my ranges with your box, log its warm-up once and fit `wall`, `pack_air`, `vial_air` and `contact`. `frostline.draw` and `frostline.coldest_vials` run the survey above.
+To replace my ranges with your box, log its warm-up once and fit `wall`, `pack_air`, `vial_air` and `contact`. `frostline.draw` and `frostline.coldest_vials` run the survey above. `ColdBox(packs=packs, jacket=0.15)` adds the water.
 
 ## How it works
 
@@ -65,13 +77,17 @@ To replace my ranges with your box, log its warm-up once and fit `wall`, `pack_a
 | Monitor against both fitted points of the WHO table, all four types | exact |
 | Monitor against the table's minimum life at +5 °C, not fitted | clears the minimum |
 | Ice at 0 °C never freezes a vial, in random boxes | holds |
+| `safe_jacket` of water keeps every vial above 0 °C, in random boxes | holds |
+| Energy balance with a water jacket | 0.2 % |
 | The browser demo against the Python model, 85 random carriers | 0.03 °C |
+| The same with a water jacket, 40 carriers: coldest vial, then the whole day | 0.04 °C, then 0.1 °C |
 
 ## Limits
 
 - The ranges in `frostline/survey.py` are engineering judgement. A percentage such as 87 % describes those ranges, not the carriers in use.
 - Passing −0.5 °C means a vial is *at risk*. Vaccine can supercool and stay liquid below that. The limit is the one WHO applies when testing refrigerators.
 - There are two groups of vials. A real box has a full temperature field, and cartons, foam pads and dead air that change the contact with the ice.
+- The water jacket has one temperature and covers the packs completely. A real liner has gaps at its corners, and ice that forms unevenly. Treat the grams as a lower bound.
 - The day is warm throughout. In a cold climate the surroundings can freeze vaccine without any ice.
 
 ## Licence

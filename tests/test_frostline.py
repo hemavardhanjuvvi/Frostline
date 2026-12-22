@@ -16,6 +16,7 @@ from frostline import (
     draw,
     indian_day,
     packs_and_box,  # fmt: skip
+    safe_jacket,
     vvm,
 )
 from frostline.packs import ICE_CP, LATENT, WATER_CP
@@ -161,6 +162,34 @@ def test_ice_at_zero_cannot_freeze_anything():
 def test_ice_from_the_freezer_is_a_danger_in_most_plausible_boxes():
     cold = coldest_vials(draw(60, 1), SHOT, minutes=0)
     assert 0.6 < np.mean(cold < SHOT.freezing_limit) < 1
+
+
+def test_enough_water_between_ice_and_vials_makes_freezing_impossible():
+    """safe_jacket is an energy balance, so it must hold in every box, conditioned or not."""
+    for case in draw(40, 4):
+        packs = IcePacks.frozen(-case["freezer"])
+        box = packs_and_box(case, minutes=0, jacket=safe_jacket(packs, case["room"]))
+        assert carry(box, SHOT, 10, sample=0.02).coldest >= 0
+    assert safe_jacket(IcePacks.frozen(-25), 25) == pytest.approx(1.6 * 2050 * 25 / (333550 + 4186 * 25))
+    assert safe_jacket(IcePacks.frozen(-20).conditioned(200, 25)) == 0
+
+
+def test_water_jacket_conserves_energy():
+    box = packs_and_box(draw(5, 6)[2], minutes=0, jacket=0.1)
+    j = carry(box, SHOT, 12, sample=0.002)
+    leak = box.wall * (j.ambient - j.air)
+    heat = np.sum((leak[1:] + leak[:-1]) / 2 * np.diff(j.hours)) * 3600
+    vials = WATER_CP * box.vial_kg * ((1 - box.touching) * (j.middle[-1] - 5) + box.touching * (j.edge[-1] - 5))
+    assert j.liner[-1] > 0  # all melted by the end, so its heat follows from its temperature
+    water = 0.1 * WATER_CP * (j.liner[-1] - box.jacket_start)
+    assert heat == pytest.approx(vials + water + j.ice_heat[-1] - j.ice_heat[0], rel=2e-3)
+
+
+def test_a_huge_conductance_jacket_of_no_mass_is_no_jacket():
+    case = draw(5, 7)[1]
+    a = carry(packs_and_box(case, minutes=3), SHOT, 6, sample=0.005)
+    b = carry(packs_and_box(case, minutes=3, jacket=1e-4, pack_jacket=1e4), SHOT, 6, sample=0.005)
+    assert b.edge[-1] == pytest.approx(a.edge[-1], abs=0.05) and b.coldest == pytest.approx(a.coldest, abs=0.05)
 
 
 def test_vials_against_the_ice_are_the_ones_at_risk():

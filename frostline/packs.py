@@ -12,6 +12,21 @@ ICE_CP, WATER_CP = 2050.0, 4186.0  # J/kg/K
 ICE_CONDUCTIVITY = 2.2  # W/m/K
 
 
+def water_temperature(heat: float, kg: float) -> float:
+    """Temperature of ice and water in degC from their heat, counted from solid ice at 0 degC."""
+    if 0 <= heat <= kg * LATENT:
+        return 0.0
+    return heat / (kg * ICE_CP) if heat < 0 else (heat - kg * LATENT) / (kg * WATER_CP)
+
+
+def safe_jacket(packs: IcePacks, start: float = 25.0) -> float:
+    """Water, kg, that takes up all the cold of packs below 0 degC without freezing through.
+
+    It is an energy balance, so it holds whatever the heat-transfer coefficients are.
+    """
+    return max(-packs.enthalpy, 0.0) / (LATENT + WATER_CP * start)
+
+
 @dataclass(frozen=True)
 class IcePacks:
     """A set of equal packs, described by the heat stored in them.
@@ -52,12 +67,7 @@ class IcePacks:
         return self.count * 2 * (a * b + b * c + a * c)
 
     def temperature(self, enthalpy: float | None = None) -> float:
-        h = self.enthalpy if enthalpy is None else enthalpy
-        if not self.mass or 0 <= h <= self.mass * LATENT:
-            return 0.0
-        if h < 0:
-            return h / (self.mass * ICE_CP)
-        return (h - self.mass * LATENT) / (self.mass * WATER_CP)
+        return water_temperature(self.enthalpy if enthalpy is None else enthalpy, self.mass) if self.mass else 0.0
 
     @property
     def melted(self) -> float:

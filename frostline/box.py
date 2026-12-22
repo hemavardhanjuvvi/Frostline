@@ -9,7 +9,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 from .kinetics import Vaccine, vvm
-from .packs import LATENT, WATER_CP, IcePacks
+from .packs import LATENT, WATER_CP, IcePacks, water_temperature
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,9 @@ class ColdBox:
       contact: extra W/K between those vials and the packs, through the wall of the vial or carton.
       openings: (hour, seconds) pairs when the lid is open.
       open_lid: W/K added to the wall while it is.
+      jacket: kg of water in a liner between the packs and everything else. 0 for a plain carrier.
+      jacket_start: its temperature when the lid closes, degC.
+      pack_jacket: W/K between all the packs and the liner.
     """
 
     packs: IcePacks | None = field(default_factory=IcePacks.frozen)
@@ -36,12 +39,17 @@ class ColdBox:
     contact: float = 0.3
     openings: tuple[tuple[float, float], ...] = ()
     open_lid: float = 5.0
+    jacket: float = 0.0
+    jacket_start: float = 25.0
+    pack_jacket: float = 15.0
 
     def __post_init__(self):
         if min(self.wall, self.vial_kg, self.pack_air, self.vial_air) <= 0:
             raise ValueError("wall, vial_kg, pack_air and vial_air must be positive")
         if not 0 < self.touching < 1 or self.contact < 0 or self.open_lid < 0:
             raise ValueError("need 0 < touching < 1 and non-negative contact and open_lid")
+        if self.jacket < 0 or self.jacket_start < 0 or self.pack_jacket <= 0:
+            raise ValueError("need a non-negative jacket that starts as water, and a positive pack_jacket")
 
 
 def indian_day(mean: float = 32.0, swing: float = 8.0, peak_hour: float = 15.0, start: float = 7.0):
@@ -63,6 +71,7 @@ class Journey:
     monitor: np.ndarray  # share of the vial monitor used up, on the warmer vials
     potency_lost: np.ndarray | None
     vaccine: Vaccine
+    liner: np.ndarray | None = None  # water jacket, if there is one
 
     @property
     def coldest(self) -> float:
@@ -88,7 +97,9 @@ class Journey:
         """Reasons to hold the vaccine back and follow the programme's own procedure."""
         out = []
         if self.vaccine.freeze_sensitive and self.froze_at is not None:
-            out.append(f"vials against the ice fell below {self.vaccine.freezing_limit:g} degC at {self.froze_at:.1f} h")
+            out.append(
+                f"vials against the ice fell below {self.vaccine.freezing_limit:g} degC at {self.froze_at:.1f} h"
+            )
         if self.monitor[-1] >= 1:
             out.append("the vial monitor reached its end point")
         return out
@@ -113,34 +124,58 @@ def carry(box: ColdBox, vaccine: Vaccine, hours: float, ambient=None, start: flo
     k_pack = box.pack_air if packs else 0.0
     k_touch = box.contact if packs else 0.0
 
-    def flows(t, mid, edge, heat, lid):
+    water = box.jacket if packs else 0.0
+
+    def flows(t, mid, edge, heat, lid, wet=0.0):
         amb = float(outside(t))
         ice = packs.temperature(heat) if packs else 0.0
+        if water:  # the vials and the air see the liner instead of the ice
+            ice, behind = water_temperature(wet, water), ice
         ua = box.wall + (box.open_lid if lid else 0.0)
         # The air weighs a few grams, so it is in balance at every moment.
         air = (ua * amb + k_pack * ice + k_mid * mid + k_edge * edge) / (ua + k_pack + k_mid + k_edge)
         touch = k_touch * (edge - ice)
-        return air, k_mid * (air - mid), k_edge * (air - edge) - touch, k_pack * (air - ice) + touch
+        cold = k_pack * (air - ice) + touch
+        through = box.pack_jacket * (ice - behind) if water else cold
+        return air, k_mid * (air - mid), k_edge * (air - edge) - touch, through, cold - through
 
     # Integrate from one lid movement to the next, so that no opening can be stepped over.
     cuts = {0.0, float(hours)}
     for h, s in box.openings:
         cuts |= {min(max(h, 0.0), hours), min(max(h + s / 3600, 0.0), hours)}
     cuts = sorted(cuts)
-    y = np.array([start, start, packs.enthalpy if packs else 0.0, monitor_used, 0.0])
+    y = np.array(
+        [
+            start,
+            start,
+            packs.enthalpy if packs else 0.0,
+            monitor_used,
+            0.0,
+            water * (LATENT + WATER_CP * box.jacket_start),
+        ]
+    )
     grid = np.linspace(0, hours, max(2, round(hours / sample) + 1))
     ts, ys, airs = [], [], []
     for a, b in zip(cuts[:-1], cuts[1:]):
         lid = any(h <= (a + b) / 2 < h + s / 3600 for h, s in box.openings)
 
         def rhs(t, y, lid=lid):
-            _, to_mid, to_edge, to_ice = flows(t, y[0], y[1], y[2], lid)
+            _, to_mid, to_edge, to_ice, to_liner = flows(t, y[0], y[1], y[2], lid, y[5])
             # Heat flows are in watts and time in hours, hence the 3600.
             return [3600 * to_mid / c_mid, 3600 * to_edge / c_edge, 3600 * to_ice,
-                    label.rate(max(y[0], y[1])) / 24, potency(max(y[0], y[1])) / 24]  # fmt: skip
+                    label.rate(max(y[0], y[1])) / 24, potency(max(y[0], y[1])) / 24, 3600 * to_liner]  # fmt: skip
 
         want = np.union1d(grid[(grid >= a) & (grid < b)], [a, b])
-        sol = solve_ivp(rhs, (a, b), y, t_eval=want, max_step=0.1, rtol=1e-7, atol=[1e-6, 1e-6, 1e-2, 1e-12, 1e-12])
+        sol = solve_ivp(
+            rhs,
+            (a, b),
+            y,
+            t_eval=want,
+            max_step=0.1,
+            method="LSODA" if water else "RK45",
+            rtol=1e-7,
+            atol=[1e-6, 1e-6, 1e-2, 1e-12, 1e-12, 1e-2],
+        )
         if not sol.success:
             raise RuntimeError(sol.message)
         y = sol.y[:, -1]
@@ -148,8 +183,9 @@ def carry(box: ColdBox, vaccine: Vaccine, hours: float, ambient=None, start: flo
         take = slice(None) if last else slice(None, -1)
         ts.append(sol.t[take])
         ys.append(sol.y[:, take])
-        airs += [flows(t, *v[:3], lid)[0] for t, v in zip(sol.t[take], sol.y.T[take])]
+        airs += [flows(t, *v[:3], lid, v[5])[0] for t, v in zip(sol.t[take], sol.y.T[take])]
     t, y = np.concatenate(ts), np.concatenate(ys, axis=1)
     ice = np.clip(1 - np.maximum(y[2], 0) / (packs.mass * LATENT), 0, 1) if packs else np.zeros_like(t)
     lost = 1 - np.exp(-y[4]) if vaccine.potency else None
-    return Journey(t, np.asarray(outside(t), float) * np.ones_like(t), np.array(airs), y[0], y[1], y[2], ice, y[3], lost, vaccine)
+    return Journey(t, np.asarray(outside(t), float) * np.ones_like(t), np.array(airs), y[0], y[1], y[2], ice, y[3], lost, vaccine,
+                   np.array([water_temperature(h, water) for h in y[5]]) if water else None)  # fmt: skip

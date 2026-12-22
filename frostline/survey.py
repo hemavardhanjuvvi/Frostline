@@ -21,6 +21,7 @@ RANGES = {
     "exposed": (0.5, 1.0),  # share of pack surface in free air
     "room": (20.0, 35.0),  # degC where the packs stand
     "freezer": (15.0, 25.0),  # degrees below zero
+    "pack_jacket": (5.0, 50.0),  # W/K, only matters with a water jacket
 }
 
 
@@ -32,14 +33,18 @@ def draw(n: int, seed: int = 0) -> list[dict[str, float]]:
 
 
 def packs_and_box(p: dict[str, float], minutes: float | None = None, melted: float | None = None, **box) -> ColdBox:
-    """One plausible carrier, with packs conditioned for a time or until a fraction has melted."""
+    """One plausible carrier, with packs conditioned for a time or until a fraction has melted.
+
+    Further arguments go to the box: ``jacket=0.15`` puts 150 g of water between the packs and the vials, at the
+    temperature of the room unless ``jacket_start`` says otherwise.
+    """
     ice = IcePacks.frozen(-p["freezer"])
     table = {"room": p["room"], "film": p["film"], "exposed": p["exposed"]}
     if melted is not None:
         minutes = ice.minutes_to(melted, **table)
     ice = ice.conditioned(minutes or 0.0, **table)
-    keys = ("wall", "pack_air", "vial_air", "touching", "contact")
-    return ColdBox(packs=ice, **{k: p[k] for k in keys}, **box)
+    keys = ("wall", "pack_air", "vial_air", "touching", "contact", "pack_jacket")
+    return ColdBox(packs=ice, **{**{k: p[k] for k in keys}, "jacket_start": p["room"], **box})
 
 
 def coldest_vials(cases, vaccine: Vaccine, hours: float = 10.0, **kw) -> np.ndarray:
