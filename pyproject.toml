@@ -17,7 +17,7 @@ dependencies = ["numpy>=1.24", "scipy>=1.10"]
 test = ["pytest", "ruff", "matplotlib"]
 
 [project.urls]
-Homepage = "https://github.com/hemu171/Frostline"
+Homepage = "https://github.com/hemavardhanjuvvi/Frostline"
 
 [tool.setuptools]
 packages = ["frostline"]

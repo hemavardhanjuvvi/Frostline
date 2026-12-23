@@ -1,12 +1,12 @@
 # Frostline
 
-[![Tests](https://github.com/hemu171/Frostline/actions/workflows/test.yml/badge.svg)](https://github.com/hemu171/Frostline/actions/workflows/test.yml) ![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-blue)
+[![Tests](https://github.com/hemavardhanjuvvi/Frostline/actions/workflows/test.yml/badge.svg)](https://github.com/hemavardhanjuvvi/Frostline/actions/workflows/test.yml) ![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-blue)
 
 **A vaccine carrier on a hot day: heat, melting ice, and vials that can freeze next to it.**
 
 > **This is a research model, not guidance.** For real vaccine, follow your programme's procedure and WHO's. Version 0.1 of this README gave conditioning times of 3 to 8 minutes. They came from a warming rate I had assumed, they were far too short, and they are withdrawn.
 
-**Try it live: [hemu171.github.io/Frostline](https://hemu171.github.io/Frostline/).** Move a slider and 300 different carriers are worked out again in your browser.
+**Try it live: [hemavardhanjuvvi.github.io/Frostline](https://hemavardhanjuvvi.github.io/Frostline/).** Move a slider and 300 different carriers are worked out again in your browser.
 
 Carriers are kept cold with frozen water packs. Many vaccines are ruined by freezing, and a pack straight from the freezer is at about −20 °C. So packs are first *conditioned*: left out until the ice inside is at 0 °C and moves when the pack is shaken.
 
@@ -29,7 +29,7 @@ Do not read a safe time off the right-hand plot. Its shape depends on ranges I c
 ## Use it
 
 ```sh
-pip install git+https://github.com/hemu171/Frostline
+pip install git+https://github.com/hemavardhanjuvvi/Frostline
 ```
 
 ```python
