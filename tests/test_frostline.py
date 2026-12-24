@@ -228,3 +228,31 @@ def test_impossible_boxes_are_refused():
     for bad in (dict(wall=0), dict(vial_kg=0), dict(touching=1.0), dict(contact=-1)):
         with pytest.raises(ValueError):
             ColdBox(**bad)
+
+
+def test_melted_packs_warm_towards_the_room():
+    p = IcePacks.frozen(-20)
+    full = p.mass * LATENT
+    melted = dataclasses.replace(p, enthalpy=full + p.mass * WATER_CP * 5)
+    assert melted.temperature() == pytest.approx(5)
+    # Newton heating of water, from 5 degC.
+    k = 9.0 * p.area / (p.mass * WATER_CP)
+    assert melted.conditioned(10, 30).temperature() == pytest.approx(30 - 25 * np.exp(-600 * k))
+    # One long wait equals many short ones, from frozen through melting to warm water.
+    q = p
+    for _ in range(200):
+        q = q.conditioned(5, 30)
+    assert q.temperature() == pytest.approx(p.conditioned(1000, 30).temperature()) and 20 < q.temperature() < 30
+    assert melted.conditioned(0, 30) == melted
+
+
+def test_a_water_jacket_counts_without_packs():
+    vaccine, day = SHOT, lambda h: 40.0
+    kw = dict(packs=None, jacket_start=5.0)
+    plain, wet = (carry(ColdBox(jacket=m, **kw), vaccine, 8, day) for m in (0.0, 2.0))
+    assert plain.liner is None and wet.warmest < plain.warmest - 3
+    # With no wall to leak through, what the liner gains the vials lose.
+    box = ColdBox(jacket=1.0, wall=1e-12, packs=None, jacket_start=20.0)
+    j = carry(box, vaccine, 5, day)
+    vials = box.vial_kg * WATER_CP * ((1 - box.touching) * (j.middle[-1] - 5) + box.touching * (j.edge[-1] - 5))
+    assert vials == pytest.approx(WATER_CP * (20 - j.liner[-1]), rel=1e-4) and vials > 1000

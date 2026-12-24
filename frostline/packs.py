@@ -98,9 +98,11 @@ class IcePacks:
         return float((warm + melt) / 60)
 
     def conditioned(self, minutes: float, room: float, film: float = 9.0, exposed: float = 1.0) -> IcePacks:
-        """The same packs after standing out for some minutes."""
+        """The same packs after standing out for some minutes: ice warms, melts, and the water then warms too."""
         g, h = film * exposed * self.area, self.enthalpy
-        left = minutes * 60.0
+        left, full = minutes * 60.0, self.mass * LATENT
+        if not self.mass or not g:
+            return self
         if h < 0:
             to_zero = 60 * self.minutes_to(0.0, room, film, exposed)
             if left < to_zero:
@@ -108,7 +110,13 @@ class IcePacks:
                 t = room - (room - self.temperature()) * np.exp(-g * left / c)
                 return self._with(c * t)
             left, h = left - to_zero, 0.0
-        return self._with(min(h + g * room * left, self.mass * LATENT))
+        if h <= full and h + g * room * left <= full:
+            return self._with(h + g * room * left)
+        if h < full:
+            left, h = left - (full - h) / (g * room), full
+        # All water. In a room below 0 degC it stops at 0 here; refreezing is not followed.
+        t = room + (self.temperature(h) - room) * np.exp(-g * left / (self.mass * WATER_CP))
+        return self._with(full + self.mass * WATER_CP * max(t, 0.0))
 
     def _with(self, enthalpy: float) -> IcePacks:
         return IcePacks(self.count, self.kg, self.length, self.width, float(enthalpy))

@@ -26,6 +26,7 @@ class ColdBox:
       openings: (hour, seconds) pairs when the lid is open.
       open_lid: W/K added to the wall while it is.
       jacket: kg of water in a liner between the packs and everything else. 0 for a plain carrier.
+        Without packs the liner is still there and touches the air and the vials in the same way.
       jacket_start: its temperature when the lid closes, degC.
       pack_jacket: W/K between all the packs and the liner.
     """
@@ -121,10 +122,10 @@ def carry(box: ColdBox, vaccine: Vaccine, hours: float, ambient=None, start: flo
     c_mid = box.vial_kg * (1 - box.touching) * WATER_CP
     c_edge = box.vial_kg * box.touching * WATER_CP
     k_mid, k_edge = box.vial_air * (1 - box.touching), box.vial_air * box.touching
-    k_pack = box.pack_air if packs else 0.0
-    k_touch = box.contact if packs else 0.0
-
-    water = box.jacket if packs else 0.0
+    water = box.jacket
+    k_pack = box.pack_air if packs or water else 0.0
+    k_touch = box.contact if packs or water else 0.0
+    k_liner = box.pack_jacket if packs else 0.0
 
     def flows(t, mid, edge, heat, lid, wet=0.0):
         amb = float(outside(t))
@@ -136,7 +137,7 @@ def carry(box: ColdBox, vaccine: Vaccine, hours: float, ambient=None, start: flo
         air = (ua * amb + k_pack * ice + k_mid * mid + k_edge * edge) / (ua + k_pack + k_mid + k_edge)
         touch = k_touch * (edge - ice)
         cold = k_pack * (air - ice) + touch
-        through = box.pack_jacket * (ice - behind) if water else cold
+        through = k_liner * (ice - behind) if water else cold
         return air, k_mid * (air - mid), k_edge * (air - edge) - touch, through, cold - through
 
     # Integrate from one lid movement to the next, so that no opening can be stepped over.
