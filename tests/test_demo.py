@@ -32,7 +32,7 @@ def js(code: str, **data):
 def test_conditioning_is_identical():
     cases = draw(40, seed=3)
     got = js(
-        "return D.c.map(p=>[H.minutesTo(0,p),H.minutesTo(.05,p),H.conditioned(12,p),H.conditioned(55,p)])", c=cases
+        "return D.c.map(p=>[H.minutesTo(0,p),H.minutesTo(.05,p),H.conditioned(12,p),H.conditioned(55,p),H.conditioned(3000,p)])", c=cases
     )
     for p, g in zip(cases, got):
         ice, kw = IcePacks.frozen(-p["freezer"]), {k: p[k] for k in ("room", "film", "exposed")}
@@ -41,6 +41,7 @@ def test_conditioning_is_identical():
             ice.minutes_to(0.05, **kw),
             ice.conditioned(12, **kw).enthalpy,
             ice.conditioned(55, **kw).enthalpy,
+            ice.conditioned(3000, **kw).enthalpy,  # all melted, and warming
         ]
         assert g == pytest.approx(want, rel=1e-9)
 

@@ -20,7 +20,9 @@
   function conditioned(minutes, p) {
     const g = p.film * p.exposed * AREA, c = MASS * ICE, toZero = 60 * minutesTo(0, p), s = 60 * minutes;
     if (s < toZero) return c * (p.room - (p.room + p.freezer) * Math.exp(-g * s / c));
-    return Math.min(g * p.room * (s - toZero), MASS * LATENT);
+    const melted = g * p.room * (s - toZero), full = MASS * LATENT;
+    // All melted: the water then warms towards the room.
+    return melted <= full ? melted : full + MASS * WATER * p.room * (1 - Math.exp(-(melted - full) / (p.room * MASS * WATER)));
   }
 
   const day = (mean, swing) => (h) => mean + swing * Math.sin(2 * Math.PI * (h + 7 - 15 + 6) / 24);

@@ -57,11 +57,11 @@ print(trip.coldest, trip.froze_at, trip.concerns)
 
 `trip` holds the full history: `hours`, `air`, `middle`, `edge`, `ice`, `monitor`. The outside temperature is any function of hours, so a logger's readings will do.
 
-To replace my ranges with your box, log its warm-up once and fit `wall`, `pack_air`, `vial_air` and `contact`. `frostline.draw` and `frostline.coldest_vials` run the survey above. `ColdBox(packs=packs, jacket=0.15)` adds the water.
+To replace my ranges with your box, log its warm-up once and fit `wall`, `pack_air`, `vial_air` and `contact`. `frostline.draw` and `frostline.coldest_vials` run the survey above. `ColdBox(packs=packs, jacket=0.15)` adds the water. With `packs=None` the jacket works on its own.
 
 ## How it works
 
-- **Packs on a table** warm by convection and radiation, then melt at 0 °C. Each pack has one temperature. Its Biot number is below 0.1, so that is a fair approximation.
+- **Packs on a table** warm by convection and radiation, melt at 0 °C, and once all the ice is gone the water warms towards the room. Each pack has one temperature. Its Biot number is below 0.1, so that is a fair approximation.
 - **The box** is a network: outside air, inside air, ice, vials in the middle, and vials against the ice. The inside air weighs a few grams and is taken to be in balance at every moment. Lid openings start and end exactly on time.
 - **The vial monitor** follows Arrhenius kinetics fitted to the slowest reaction that WHO allows for each type ([PQS E006/IN05.4](https://extranet.who.int/prequal/sites/default/files/document_files/WHO_PQS_E006_IN05.4.pdf), table 1a). VVM30, VVM14 and VVM7 all give 119 kJ/mol, because the table keeps the same ratio between 25 and 37 °C for all three.
 - **Potency loss** is calculated only if you supply the vaccine's own stability data. The package contains none.
